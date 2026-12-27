@@ -1,0 +1,97 @@
+<!doctype html>
+<!--
+  La page du mot de passe, montrée tant que le navigateur n'a pas de session.
+  Première visite : on choisit le mot de passe. Ensuite : on le donne.
+  Adresse utilisée : /api/acces, lue (« un mot de passe existe-t-il ? ») puis écrite.
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accès à la carte</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --fond: #0E141B; --tuile: #1D2B38; --texte: #EEF2F5; --gris: #9FB0BD; --bleu: #7CC4F0; --rouge: #FF8A7A; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--fond); color: var(--texte);
+         font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  form { max-width: 400px; margin: 0 auto; padding: 48px 16px; display: flex; flex-direction: column; gap: 14px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 600; }
+  p { margin: 0; font-size: 15px; line-height: 22px; color: var(--gris); }
+  label { font-size: 14px; color: var(--gris); display: flex; flex-direction: column; gap: 6px; }
+  input { height: 48px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--tuile); color: var(--texte);
+          font: inherit; font-size: 17px; color-scheme: dark; }
+  button { height: 48px; border: 0; border-radius: 24px; background: var(--bleu); color: var(--fond); font: inherit;
+           font-size: 16px; font-weight: 600; cursor: pointer; }
+  button:disabled { background: var(--tuile); color: var(--gris); cursor: default; }
+  :focus-visible { outline: 2px solid var(--bleu); outline-offset: 2px; }
+  #erreur { color: var(--rouge); min-height: 22px; }
+</style>
+</head>
+<body>
+<form id="acces">
+  <h1 id="titre">Accès à la carte</h1>
+  <p id="texte">Lecture de l'état…</p>
+  <label>Mot de passe
+    <input type="password" id="mdp" maxlength="64" autocomplete="current-password" required>
+  </label>
+  <label id="bloc-encore" hidden>Le même, encore une fois
+    <input type="password" id="encore" maxlength="64" autocomplete="new-password">
+  </label>
+  <p id="erreur" role="alert"></p>
+  <button id="valider" disabled>Ouvrir</button>
+</form>
+<script>
+const $ = (id) => document.getElementById(id);
+let premiere = false;   // première visite : on choisit le mot de passe
+
+const ERREURS = {
+  400: "Il faut 8 à 64 caractères.",
+  403: "Ce n'est pas le bon mot de passe.",
+  429: "Trop d'essais. Attends trente secondes, puis recommence.",
+};
+
+async function demarrer() {
+  try {
+    const reponse = await (await fetch("/api/acces")).json();
+    premiere = !reponse.choisi;
+  } catch (erreur) {
+    $("texte").textContent = "La carte ne répond pas. Recharge la page.";
+    return;
+  }
+  $("titre").textContent = premiere ? "Choisis un mot de passe" : "Accès à la carte";
+  $("texte").textContent = premiere
+    ? "Cette page commande les ampoules de la maison. Choisis 8 caractères ou plus, et pas un mot de passe qui te sert ailleurs."
+    : "Donne le mot de passe de cette page.";
+  $("bloc-encore").hidden = !premiere;
+  $("mdp").autocomplete = premiere ? "new-password" : "current-password";
+  $("valider").textContent = premiere ? "Choisir ce mot de passe" : "Ouvrir";
+  $("valider").disabled = false;
+  $("mdp").focus();
+}
+
+$("acces").onsubmit = async (e) => {
+  e.preventDefault();
+  $("erreur").textContent = "";
+  if (premiere && $("mdp").value !== $("encore").value) {
+    $("erreur").textContent = "Les deux mots de passe sont différents.";
+    return;
+  }
+  $("valider").disabled = true;
+  try {
+    const reponse = await fetch("/api/acces", { method: "POST", body: new URLSearchParams({ motdepasse: $("mdp").value }) });
+    if (reponse.ok) {
+      location.href = "/";
+      return;
+    }
+    $("erreur").textContent = ERREURS[reponse.status] || "La carte n'a pas pu répondre. Recommence.";
+  } catch (erreur) {
+    $("erreur").textContent = "La carte ne répond pas.";
+  }
+  $("valider").disabled = false;
+};
+demarrer();
+</script>
+</body>
+</html>

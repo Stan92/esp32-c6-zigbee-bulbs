@@ -1,0 +1,22 @@
+# =============================================================================
+# partitions.csv — Découpage de la mémoire flash (8 Mo) de la carte
+# =============================================================================
+# La flash est comme un disque : on la découpe en partitions.
+#
+#   nvs        : la mémoire permanente « clé → valeur » (≈ un petit registre) :
+#                le réseau Wi-Fi retenu, les noms donnés aux ampoules.
+#   phy_init   : les réglages de la radio.
+#   factory    : le programme. 3 Mo.
+#   zigbee     : la mémoire de la pile Zigbee : le réseau qu'elle a créé, ses clés
+#                et les ampoules qui l'ont rejoint. L'EFFACER (idf.py erase-flash)
+#                OBLIGE À APPAIRER DE NOUVEAU TOUTES LES AMPOULES.
+#
+# Le reste de la flash est libre pour la suite du projet.
+# L'adresse de zigbee est fixée : la changer obligerait à appairer de nouveau. Les
+# 20 Ko laissés libres avant elle servaient à une ancienne version.
+# =============================================================================
+# Nom,      Type, SousType, Offset,   Taille
+nvs,        data, nvs,      0x9000,   0x6000
+phy_init,   data, phy,      0xf000,   0x1000
+factory,    app,  factory,  0x10000,  3M
+zigbee,     data, nvs,      0x315000, 32K

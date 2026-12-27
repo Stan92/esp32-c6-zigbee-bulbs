@@ -1,0 +1,54 @@
+# =============================================================================
+# sdkconfig.defaults — Valeurs de configuration par défaut du projet
+# =============================================================================
+# Au premier "idf.py build", ESP-IDF génère le fichier "sdkconfig" (la
+# configuration complète, environ 2000 options) en partant de ces valeurs.
+# C'est l'équivalent d'un appsettings.json qui ne contient que ce qu'on change.
+#
+# Après avoir modifié ce fichier : supprimer "sdkconfig" puis relancer
+# "idf.py build", sinon l'ancien sdkconfig garde la priorité.
+# =============================================================================
+
+CONFIG_IDF_TARGET="esp32c6"
+
+# La flash de la carte fait 8 Mo (module ESP32-C6-WROOM-1-N8), découpée par
+# partitions.csv.
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# --- Zigbee ------------------------------------------------------------------
+# La pile Zigbee, dans le rôle « coordinateur ou routeur » (ZCZR). Le coordinateur
+# est l'appareil qui crée le réseau et y accueille les ampoules ; ce rôle précis
+# est choisi dans le code (ZigbeeGateway.cpp).
+CONFIG_ZB_ENABLED=y
+CONFIG_ZB_ZCZR=y
+
+# La radio Zigbee est celle de la puce elle-même. L'autre choix, ZB_RADIO_SPINEL_UART,
+# confie la radio à une seconde puce (ESP32-H2) reliée par un port série.
+CONFIG_ZB_RADIO_NATIVE=y
+
+# --- Coexistence Wi-Fi / Zigbee ----------------------------------------------
+# L'ESP32-C6 n'a qu'une radio 2,4 GHz pour le Wi-Fi et le Zigbee. Cette option
+# fait arbitrer la puce entre les deux. Elle ne suffit pas : le programme doit
+# aussi appeler esp_coex_wifi_i154_enable() quand il démarre le Wi-Fi.
+CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y
+
+# --- Divers --------------------------------------------------------------------
+# Les messages de la carte (logs) sortent par le port série de la puce (UART0), et
+# en double par son USB natif. Une carte qui n'a que l'USB natif les
+# montre donc toujours ; une carte qui a aussi un convertisseur USB-série (Waveshare :
+# puce CH343) les montre sur les deux ports. Ce second port a un avantage : il
+# redémarre la puce par sa broche EN, une vraie remise à zéro.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG=y
+
+# Horloge de FreeRTOS : 1000 battements par seconde au lieu de 100.
+CONFIG_FREERTOS_HZ=1000
+
+# La pile de la tâche principale : 8 Ko au lieu de 3,5.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+
+# Serveur web : les téléphones envoient des en-têtes longs, 1024 octets au lieu de 512.
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
+

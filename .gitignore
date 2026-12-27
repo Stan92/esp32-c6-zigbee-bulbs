@@ -1,0 +1,22 @@
+# Fichiers générés par ESP-IDF : "idf.py build" les refait.
+build/
+managed_components/
+sdkconfig
+sdkconfig.old
+
+# Réglages de l'éditeur : propres à chaque poste (chemins locaux, port COM).
+.vscode/
+.clangd
+.cache/
+
+# Secrets : aucun n'est prévu dans un fichier (le Wi-Fi et le code Kiwibi se
+# saisissent sur la page de la carte et restent dans sa mémoire). Par précaution.
+secrets.*
+*.secret
+.env
+!*.example
+
+# Fichiers passagers.
+__pycache__/
+*.pyc
+*.log

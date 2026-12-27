@@ -1,0 +1,11 @@
+## Les composants externes du projet (≈ les paquets NuGet).
+## Ils sont téléchargés dans "managed_components/" à la première compilation ;
+## les versions exactes retenues sont notées dans "dependencies.lock".
+##
+## La pile Zigbee d'Espressif est déclarée par le composant qui s'en sert :
+## components/zigbee/idf_component.yml.
+dependencies:
+  idf:
+    version: '>=6.0'
+  # Le nom de la carte sur le réseau local (http://lumi-xxxx.local).
+  espressif/mdns: '^1.8'

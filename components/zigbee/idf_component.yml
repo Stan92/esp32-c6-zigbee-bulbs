@@ -1,0 +1,6 @@
+## La pile Zigbee d'Espressif (≈ un paquet NuGet).
+## Version exacte, et non « ~2.1 » : la 1.6 retardait des messages de plusieurs
+## secondes, la 2.1.1 a été mesurée sans ce défaut (27/12/2026). Toute autre version
+## est à mesurer avant d'être adoptée.
+dependencies:
+  espressif/esp-zigbee-lib: "2.1.1"

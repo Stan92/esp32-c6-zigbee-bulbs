@@ -1,0 +1,8 @@
+## Les composants externes dont "remote" a besoin (≈ les paquets NuGet).
+dependencies:
+  # La liaison avec Kiwibi : messages chiffrés sur MQTT. Facultative à l'usage :
+  # sans code de connexion, la carte ne contacte aucun serveur.
+  kiwibi:
+    git: https://github.com/Stan92/kiwibi-esp-idf.git
+    path: kiwibi
+    version: v0.10.0

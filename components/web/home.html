@@ -1,0 +1,385 @@
+<!doctype html>
+<!--
+  La page de la carte, montrée quand le navigateur a une session : elle commande
+  les ampoules.
+
+  Adresses utilisées :
+    /api/etat             l'état de la carte, relu toutes les cinq secondes
+    /api/ampoules         les ampoules connues et leur état, relus en même temps
+    /api/ampoules/ordre   écrite : allumer, éteindre, luminosité, blanc, couleur
+    /api/ampoules/nom     écrite : nommer une ampoule
+    /api/ampoules/retrait écrite : retirer une ampoule
+    /api/appairage        le temps pendant lequel le réseau reste ouvert aux nouvelles
+                          ampoules, relu en même temps ; écrite pour l'ouvrir ou le fermer
+    /api/kiwibi           la liaison avec Kiwibi, relue toutes les dix secondes ; écrite pour donner le code
+
+  L'état montré est celui que la carte a LU sur l'ampoule (elle l'interroge toutes
+  les trente secondes, et une seconde et demie après chaque ordre). Une ampoule
+  coupée à l'interrupteur ne répond plus : elle est montrée « ne répond pas ».
+-->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Les ampoules</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --fond: #0E141B; --tuile: #1D2B38; --creux: #132029; --texte: #EEF2F5; --gris: #9FB0BD; --bleu: #7CC4F0; --rouge: #FF8A7A; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--fond); color: var(--texte);
+         font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 480px; margin: 0 auto; padding: 32px 16px; display: flex; flex-direction: column; gap: 16px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 600; }
+  h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--gris); }
+  section { background: var(--tuile); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  p { margin: 0; font-size: 15px; line-height: 22px; color: var(--gris); }
+  .nom { font-family: ui-monospace, Consolas, monospace; font-size: 14px; color: var(--gris); overflow-wrap: anywhere; }
+  .nom.choisi { font-family: inherit; font-size: 17px; color: var(--texte); }
+  .titre { display: flex; align-items: center; gap: 12px; }
+  .titre .nom { flex: 1; }
+  button.petit { height: 36px; padding: 0 14px; font-size: 14px; flex: none; }
+  .etat { color: var(--texte); }
+  #ouverture { white-space: pre-line; }   /* le retour à la ligne du texte est respecté */
+  .absente .etat { color: var(--rouge); }
+  .rang { display: flex; gap: 10px; }
+  .rang > * { flex: 1; }
+  label { font-size: 14px; color: var(--gris); display: flex; flex-direction: column; gap: 8px; }
+  button { height: 48px; border: 0; border-radius: 24px; background: var(--bleu); color: var(--fond); font: inherit;
+           font-size: 16px; font-weight: 600; cursor: pointer; }
+  button.second { background: var(--creux); color: var(--texte); }
+  button.danger { background: var(--creux); color: var(--rouge); }
+  button:disabled { background: var(--creux); color: var(--gris); cursor: default; }
+  input[type=range] { width: 100%; height: 32px; margin: 0; accent-color: var(--bleu); }
+  input[type=color] { width: 100%; height: 48px; padding: 0; border: 0; border-radius: 12px; background: var(--creux); cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--bleu); outline-offset: 2px; }
+  dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: 15px; }
+  dt { color: var(--gris); }
+  dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+  .relier { display: flex; gap: 10px; }
+  .relier input { flex: 1; min-width: 0; height: 48px; padding: 0 14px; border: 0; border-radius: 12px;
+                  background: var(--creux); color: var(--texte); font: inherit; font-size: 15px; }
+  .relier button { flex: none; padding: 0 20px; }
+  #message { min-height: 22px; }
+  #message.erreur { color: var(--rouge); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Les ampoules</h1>
+  <p id="message" role="status"></p>
+
+  <!-- Une tuile par ampoule, construite par le programme ci-dessous à partir de ce modèle. -->
+  <div id="ampoules" style="display: contents"></div>
+  <template id="modele">
+    <section>
+      <div class="titre">
+        <h2 class="nom"></h2>
+        <button class="second petit renommer">Renommer</button>
+      </div>
+      <p class="etat">…</p>
+      <div class="rang">
+        <button data-ordre="allume" data-valeur="1">Allumer</button>
+        <button data-ordre="allume" data-valeur="0" class="second">Éteindre</button>
+      </div>
+      <label>Luminosité
+        <input type="range" data-ordre="luminosite" min="1" max="100" value="100">
+      </label>
+      <label>Blanc, du chaud au froid
+        <!-- Bornes mesurées sur la P3Z le 21/12/2026 : elle accepte de 2000 K à 6536 K
+             (500 à 153 mireds) et ramène à ces bornes tout ce qui en sort. -->
+        <input type="range" data-ordre="blanc" min="2000" max="6500" step="100" value="4000">
+      </label>
+      <label>Couleur
+        <input type="color" data-ordre="couleur" value="#ff8800">
+      </label>
+      <button class="danger petit retirer">Retirer cette ampoule</button>
+    </section>
+  </template>
+  <p id="aucune" hidden>Aucune ampoule n'a encore rejoint la carte.</p>
+
+  <section>
+    <h2>Ajouter une ampoule</h2>
+    <p>Ouvre le réseau, puis éteins et rallume l'ampoule trois fois de suite à l'interrupteur : elle clignote, puis rejoint la carte.</p>
+    <!-- role="timer" : un lecteur d'écran ne relit pas le décompte à chaque seconde. -->
+    <p id="ouverture" class="etat" role="timer" hidden></p>
+    <button id="appairer" class="second">Ouvrir le réseau pendant 3 minutes</button>
+    <button id="fermer" class="second" hidden>Fermer le réseau</button>
+  </section>
+
+  <section>
+    <h2><label for="kiwibi-code" style="color: inherit; font-size: inherit">Kiwibi</label></h2>
+    <p id="kiwibi-etat" role="status">…</p>
+    <!-- type="password" : le code contient une clé, il ne s'affiche pas en clair. -->
+    <form class="relier" id="kiwibi-relier">
+      <input type="password" id="kiwibi-code" autocomplete="off" placeholder="Code de connexion">
+      <button type="submit" class="second">Relier</button>
+    </form>
+    <button class="danger" id="kiwibi-oublier" hidden>Couper la liaison</button>
+    <p>Facultatif : sans ce code, la carte ne contacte aucun serveur et tout le reste fonctionne.
+       Une fois reliée, tes ampoules se commandent aussi depuis Kiwibi, et tu peux y en ajouter.</p>
+  </section>
+
+  <section>
+    <h2>La carte</h2>
+    <dl>
+      <dt>Nom</dt><dd id="carte">…</dd>
+      <dt>Réseau</dt><dd id="reseau">…</dd>
+      <dt>Adresse</dt><dd id="adresse">…</dd>
+      <dt>Signal Wi-Fi</dt><dd id="signal">…</dd>
+      <dt>Mémoire libre</dt><dd id="memoire">…</dd>
+      <dt>En marche depuis</dt><dd id="duree">…</dd>
+      <dt>Version</dt><dd id="version">…</dd>
+    </dl>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const DUREE_APPAIRAGE = 180;   // secondes
+const REPIT = 4000;            // millisecondes pendant lesquelles un réglage touché n'est pas corrigé par la carte
+let ouvertJusqua = 0;          // le moment (horloge du navigateur) où le réseau se refermera ; 0 : fermé
+let connues = "";              // les identifiants montrés, pour ne reconstruire la liste que si elle change
+
+function dire(texte, erreur = false) {
+  $("message").textContent = texte;
+  $("message").className = erreur ? "erreur" : "";
+}
+
+// « 3 725 secondes » devient « 1 h 02 min ».
+function duree(secondes) {
+  const heures = Math.floor(secondes / 3600);
+  const minutes = Math.floor((secondes % 3600) / 60);
+  return heures > 0 ? heures + " h " + String(minutes).padStart(2, "0") + " min" : minutes + " min";
+}
+
+// Sans session (401), on retourne à la page du mot de passe.
+function verifier(reponse) {
+  if (reponse.status === 401) {
+    location.href = "/";
+    throw new Error("session");
+  }
+  return reponse;
+}
+
+async function lire(adresse) {
+  return verifier(await fetch(adresse)).json();
+}
+
+// Envoie un formulaire « clé=valeur » à la carte. Rend true si elle a accepté.
+async function ecrire(adresse, champs) {
+  try {
+    const reponse = verifier(await fetch(adresse, { method: "POST", body: new URLSearchParams(champs) }));
+    if (reponse.ok) {
+      dire("");
+      return true;
+    }
+    dire(reponse.status === 404 ? "La carte ne connaît plus cette ampoule." : "La carte a refusé cet ordre.", true);
+  } catch (erreur) {
+    if (erreur.message !== "session") dire("La carte ne répond pas.", true);
+  }
+  return false;
+}
+
+// Construit la tuile d'une ampoule. Chaque bouton ou réglage porte dans "data-ordre"
+// le nom du champ à envoyer : une seule fonction sert donc à tous.
+function tuile(id) {
+  const bloc = $("modele").content.cloneNode(true);
+  const section = bloc.querySelector("section");
+  section.dataset.id = id;
+  // textContent, jamais innerHTML : rien de ce que la carte envoie n'est lu comme du HTML.
+  bloc.querySelector(".nom").textContent = id;
+
+  // Envoie l'ordre, puis relit l'état quand la carte a eu le temps d'interroger
+  // l'ampoule (elle le fait une seconde et demie après l'ordre).
+  const ordonner = async (champ, valeur) => {
+    if (await ecrire("/api/ampoules/ordre", { id, [champ]: valeur })) setTimeout(rafraichir, 2500);
+  };
+  for (const bouton of bloc.querySelectorAll("button[data-ordre]")) {
+    bouton.onclick = () => ordonner(bouton.dataset.ordre, bouton.dataset.valeur);
+  }
+  // Le nom se saisit dans la petite fenêtre du navigateur. Annuler rend null : on ne
+  // change rien. Un nom vidé retire le nom : l'identifiant est montré à sa place.
+  bloc.querySelector(".renommer").onclick = async () => {
+    const nom = prompt("Nom de l'ampoule (laisser vide pour le retirer)", section.dataset.nom || "");
+    if (nom !== null && await ecrire("/api/ampoules/nom", { id, nom })) rafraichir();
+  };
+  for (const reglage of bloc.querySelectorAll("input")) {
+    // "input" : à chaque pas du curseur. On note seulement le moment, pour que la
+    // relecture ne remette pas le curseur à sa place sous le doigt.
+    reglage.oninput = () => { reglage.dataset.touche = Date.now(); };
+    // "change" : au relâchement. Chaque ordre part par radio vers l'ampoule :
+    // inutile d'en envoyer cinquante pendant un glissement.
+    reglage.onchange = () => {
+      reglage.dataset.touche = Date.now();
+      ordonner(reglage.dataset.ordre, reglage.value.replace("#", ""));
+    };
+  }
+  // Retirer ne se défait pas d'un clic : on demande confirmation.
+  bloc.querySelector(".retirer").onclick = async () => {
+    const nom = section.dataset.nom || id;
+    if (confirm("Retirer « " + nom + " » ? La carte l'oubliera ; pour la reprendre, il faudra l'appairer de nouveau.")
+        && await ecrire("/api/ampoules/retrait", { id })) rafraichir();
+  };
+  return bloc;
+}
+
+// Place un réglage sur la valeur lue sur l'ampoule, sauf s'il vient d'être touché.
+function regler(section, ordre, valeur) {
+  const reglage = section.querySelector('input[data-ordre="' + ordre + '"]');
+  if (Date.now() - Number(reglage.dataset.touche || 0) > REPIT) reglage.value = valeur;
+}
+
+// Montre dans sa tuile l'état que la carte a lu sur l'ampoule.
+function montrer(section, ampoule) {
+  // Le nom choisi, ou à défaut l'identifiant. textContent : jamais lu comme du HTML.
+  const titre = section.querySelector(".nom");
+  section.dataset.nom = ampoule.nom;
+  titre.textContent = ampoule.nom || ampoule.id;
+  titre.title = ampoule.id;
+  titre.classList.toggle("choisi", ampoule.nom !== "");
+
+  const etat = section.querySelector(".etat");
+  section.classList.toggle("absente", ampoule.lien === "injoignable");
+  if (ampoule.lien === "injoignable") {
+    etat.textContent = "Ne répond pas : sans courant, ou hors de portée.";
+    return;
+  }
+  if (ampoule.lien !== "joignable") {
+    etat.textContent = "…";   // pas encore interrogée
+    return;
+  }
+  // Le mode (blanc ou couleur) arrive à part : tant qu'il manque, on ne dit rien
+  // plutôt que d'annoncer un blanc qui n'en est peut-être pas un.
+  const mode = ampoule.mode === "couleur" ? ", en couleur" : ampoule.mode === "blanc" ? ", en blanc" : "";
+  etat.textContent = !ampoule.allumee ? "Éteinte" : "Allumée, " + ampoule.luminosite + " %" + mode;
+  regler(section, "luminosite", ampoule.luminosite);
+  // Le sélecteur montre toujours la couleur de l'ampoule : en blanc, la carte donne
+  // la couleur de ce blanc (orangé s'il est chaud). Mode inconnu : on ne touche à rien.
+  // Le curseur de blanc, lui, ne suit l'ampoule que si elle est en blanc.
+  if (ampoule.mode !== "inconnu") regler(section, "couleur", "#" + ampoule.couleur);
+  if (ampoule.mode === "blanc" && ampoule.blanc > 0) regler(section, "blanc", ampoule.blanc);
+}
+
+async function rafraichir() {
+  try {
+    const ampoules = await lire("/api/ampoules");
+    const ids = ampoules.map((ampoule) => ampoule.id);
+    // On ne reconstruit que si la liste a changé : sinon les curseurs reviendraient
+    // à leur place de départ toutes les cinq secondes.
+    if (ids.join() !== connues) {
+      connues = ids.join();
+      $("ampoules").replaceChildren(...ids.map(tuile));
+    }
+    $("aucune").hidden = ids.length > 0;
+    for (const ampoule of ampoules) {
+      // Les tuiles sont dans l'ordre de la liste, mais on cherche par identifiant :
+      // CSS.escape n'est pas utile, un identifiant n'a que des chiffres et des lettres.
+      const section = $("ampoules").querySelector('section[data-id="' + ampoule.id + '"]');
+      if (section) montrer(section, ampoule);
+    }
+
+    await lireOuverture();
+
+    const etat = await lire("/api/etat");
+    $("carte").textContent = etat.carte;
+    $("reseau").textContent = etat.reseau;
+    $("adresse").textContent = etat.adresse;
+    $("signal").textContent = etat.signal + " dBm";
+    $("memoire").textContent = etat.memoire + " Ko";
+    $("duree").textContent = duree(etat.duree);
+    $("version").textContent = etat.version;
+    if ($("message").className === "erreur" && $("message").textContent === "La carte ne répond pas.") dire("");
+  } catch (erreur) {
+    if (erreur.message !== "session") dire("La carte ne répond pas.", true);
+  }
+}
+
+// Le réseau est-il ouvert aux nouvelles ampoules, et pour combien de temps ? La carte le
+// dit (Kiwibi aussi peut l'avoir ouvert) ; entre deux lectures, la page décompte seule.
+function montrerOuverture() {
+  const reste = Math.max(0, Math.ceil((ouvertJusqua - Date.now()) / 1000));
+  const minutes = Math.floor(reste / 60);
+  const secondes = String(reste % 60).padStart(2, "0");
+  $("ouverture").textContent = "Réseau ouvert, encore " + minutes + ":" + secondes + ".\nFais clignoter l'ampoule.";
+  $("ouverture").hidden = $("fermer").hidden = reste === 0;
+  $("appairer").hidden = reste > 0;
+}
+async function lireOuverture() {
+  const { reste } = await lire("/api/appairage");
+  ouvertJusqua = reste > 0 ? Date.now() + reste * 1000 : 0;
+  montrerOuverture();
+  return reste > 0;
+}
+// Demande l'ouverture ou la fermeture, puis attend que la carte la confirme : elle a
+// besoin d'un instant pour la transmettre à sa radio. Le bouton est grisé pendant ce temps.
+async function changerOuverture(bouton, secondes) {
+  bouton.disabled = true;
+  try {
+    if (!await ecrire("/api/appairage", { duree: secondes })) return;   // l'erreur est déjà affichée
+    for (let essai = 0; essai < 8; essai++) {
+      await new Promise((suite) => setTimeout(suite, 250));
+      if (await lireOuverture() === secondes > 0) return;
+    }
+    dire(secondes > 0 ? "La carte n'a pas ouvert le réseau." : "La carte n'a pas fermé le réseau.", true);
+  } catch (erreur) {
+    if (erreur.message !== "session") dire("La carte ne répond pas.", true);
+  } finally {
+    bouton.disabled = false;
+  }
+}
+$("appairer").onclick = () => changerOuverture($("appairer"), DUREE_APPAIRAGE);
+$("fermer").onclick = () => changerOuverture($("fermer"), 0);
+setInterval(montrerOuverture, 1000);
+
+// Kiwibi. Le code de connexion contient une clé : la carte ne le rend jamais, elle dit
+// seulement s'il est réglé ("regle") et si la liaison est établie ("relie").
+// Pourquoi la carte n'a pas pu joindre Kiwibi, d'après le SDK (« wifi_password »…).
+const erreursKiwibi = {
+  wifi_not_found: "réseau Wi-Fi introuvable",
+  wifi_password: "mot de passe Wi-Fi refusé",
+  no_ip: "pas d'adresse donnée par la box",
+  dns: "serveur introuvable",
+  tls: "liaison chiffrée refusée (heure de la carte ?)",
+  mqtt_refused: "clé refusée : recopie le code de connexion",
+  mqtt_unreachable: "serveur injoignable",
+};
+function kiwibiErreur(k) {
+  const nom = erreursKiwibi[k.erreur];
+  if (!nom) return "";
+  return " Dernière erreur : " + nom + (k.fois > 1 ? " (" + k.fois + " fois)." : ".");
+}
+
+function montrerKiwibi(k) {
+  $("kiwibi-etat").textContent = !k.regle ? "Pour commander la carte de partout : ajoute un appareil dans Kiwibi, puis colle ici son code de connexion."
+                               : k.relie ? "La carte est reliée à Kiwibi." : "Code enregistré, liaison en cours…" + kiwibiErreur(k);
+  $("kiwibi-oublier").hidden = !k.regle;
+}
+async function lireKiwibi() {
+  try { montrerKiwibi(await lire("/api/kiwibi")); } catch (erreur) { /* la carte ne répond pas : rafraichir() le dit déjà */ }
+}
+// Donne le code à la carte, ou un code vide pour couper la liaison.
+async function relierKiwibi(code) {
+  try {
+    const reponse = verifier(await fetch("/api/kiwibi", { method: "POST", body: new URLSearchParams({ code }) }));
+    if (!reponse.ok) {
+      $("kiwibi-etat").textContent = reponse.status === 400 ? "Ce code est incorrect ou incomplet : recopie-le en entier."
+                                                            : "La carte a refusé ce code.";
+      return;
+    }
+    montrerKiwibi(await reponse.json());
+    $("kiwibi-code").value = "";
+    setTimeout(lireKiwibi, 4000);   // le temps que la liaison s'établisse
+  } catch (erreur) {
+    if (erreur.message !== "session") $("kiwibi-etat").textContent = "La carte ne répond pas.";
+  }
+}
+$("kiwibi-relier").onsubmit = (e) => { e.preventDefault(); const code = $("kiwibi-code").value.trim(); if (code) relierKiwibi(code); };
+$("kiwibi-oublier").onclick = () => { if (confirm("Couper la liaison avec Kiwibi ?")) relierKiwibi(""); };
+
+rafraichir();
+setInterval(rafraichir, 5000);
+lireKiwibi();
+setInterval(lireKiwibi, 10000);
+</script>
+</body>
+</html>
