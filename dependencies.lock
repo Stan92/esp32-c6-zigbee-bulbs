@@ -44,7 +44,7 @@ dependencies:
       type: idf
     version: 6.1.1
   kiwibi:
-    component_hash: 76c4c64c048a2c66ecc4314b7651fafdb904178c9ab6b9d74720bf2110da1b98
+    component_hash: 64cb2965f3ae7e32afea828db55c505207fdfa0976b2b8f7b8d50fe57ec80a32
     dependencies:
     - name: idf
       version: '>=5.3'
@@ -56,12 +56,12 @@ dependencies:
       git: https://github.com/Stan92/kiwibi-esp-idf.git
       path: kiwibi
       type: git
-    version: 7a175fe095a532e71d96eb851b874e58387e78dc
+    version: a4032c7b41a5b72605871e49c72b19fb8feab16c
 direct_dependencies:
 - espressif/esp-zigbee-lib
 - espressif/mdns
 - idf
 - kiwibi
-manifest_hash: cfe7ce9bb0c753383816a4a8fdb1c0cae705df3c3361514674351c0fb658b196
+manifest_hash: a13d87f276643d8639f6dfdb14d23a5a3465b1de99853c4fdbb3b0b3d6b6e69d
 target: esp32c6
 version: 3.0.0
